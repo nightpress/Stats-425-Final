@@ -41,11 +41,33 @@ _FALCO_PRIORITY_WEIGHT = {  # fallback weight by Falco priority when rule unmapp
 }
 
 
+import re
+
+_FRACTIONAL_SECONDS_RE = re.compile(r"\.(\d+)")
+
+
 def _iso(value: Any) -> Optional[datetime]:
+    """Parse an ISO-8601 timestamp, tolerating Falco's nanosecond-precision
+    fractional seconds (9 digits). ``datetime.fromisoformat`` on Python <3.11
+    only accepts 0, 3, or 6 fractional digits and raises ValueError on 9 -
+    silently dropping every real Falco event (parse_falco_line treats a
+    None timestamp as "unparseable" and returns None) on any host running
+    the stock Python 3.10 (e.g. Ubuntu 22.04's apt python3, which is what
+    runs this module directly on the VM host, as opposed to the `uv run`
+    Python >=3.13 inside the attacker container, where this never surfaces).
+    Truncate/pad to exactly 6 digits (microseconds) before parsing - safe on
+    every Python 3.x and a no-op for already-valid 0/3/6-digit timestamps."""
     if not value or not isinstance(value, str):
         return None
+    v = value.replace("Z", "+00:00")
+
+    def _fix(m: "re.Match[str]") -> str:
+        digits = m.group(1)[:6].ljust(6, "0")
+        return f".{digits}"
+
+    v = _FRACTIONAL_SECONDS_RE.sub(_fix, v, count=1)
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return datetime.fromisoformat(v)
     except ValueError:
         return None
 

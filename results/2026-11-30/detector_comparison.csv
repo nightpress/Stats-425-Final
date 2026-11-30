@@ -1,0 +1,5 @@
+detector,best_window,best_threshold,best_scope,detection_rate,false_positive_rate,youden_j
+host_edr (ours),60,10,global,0.8421052631578947,0.0,0.8421052631578947
+naive_volume,30,2000,global,0.0,0.0,0.0
+suricata_sig_all,30,10,global,0.0,0.0,0.0
+suricata_sig_exploit,30,5,global,0.0,0.0,0.0

@@ -131,9 +131,16 @@ def run(episode_dir: str, c2: str, window: float, threshold: float,
         raise _Stop()
     signal.signal(signal.SIGTERM, _on_sigterm)
 
+    # Binary mode, NOT text=True/bufsize=1: with this journalctl producer,
+    # Popen's text-mode TextIOWrapper.readline() blocks indefinitely even
+    # once bytes are sitting on the pipe (confirmed with a raw binary-mode
+    # readline() and a select()-based read both returning promptly on the
+    # identical pipe) - a real bug, not a sensor/timing issue, and the
+    # direct cause of every live rep scoring zero events. Read raw bytes and
+    # decode per line instead.
     proc = subprocess.Popen(
         ["journalctl", "-u", falco_unit, "-f", "-o", "cat", "-n", "0"],
-        stdout=subprocess.PIPE, text=True, bufsize=1,
+        stdout=subprocess.PIPE,
     )
     start = time.monotonic()
     n_events = 0
@@ -142,12 +149,13 @@ def run(episode_dir: str, c2: str, window: float, threshold: float,
             if time.monotonic() - start > max_seconds:
                 audit.append({"event": "timeout"})
                 break
-            line = proc.stdout.readline()
-            if not line:
+            raw = proc.stdout.readline()
+            if not raw:
                 if proc.poll() is not None:
                     audit.append({"event": "journalctl_exited"})
                     break
                 continue
+            line = raw.decode("utf-8", "replace")
             parsed = parse_falco_line(line)
             if parsed is None:
                 continue
