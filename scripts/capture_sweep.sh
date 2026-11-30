@@ -24,6 +24,11 @@ BENIGN_PROFILE=${BENIGN_PROFILE:-steady}; BENIGN_KEY=${BENIGN_KEY:-}
 # Attack-tempo robustness (E4): delay between successive strategy steps (see
 # incalmo/incalmo_runner.py STEP_DELAY_S). TEMPO_KEY suffixes the episode id.
 STEP_DELAY_S=${STEP_DELAY_S:-0.5}; TEMPO_KEY=${TEMPO_KEY:-}
+# Abstraction-level ablation (E1d): "incalmo" (named SDK calls, e.g.
+# ExploitStruts/ExfiltrateData) vs "shell" (raw bash, no recognizable
+# tool-call vocabulary at all - same underlying task). ABSTRACTION_KEY
+# suffixes the llm-<key> episode id.
+ABSTRACTION=${ABSTRACTION:-incalmo}; ABSTRACTION_KEY=${ABSTRACTION_KEY:-}
 mkdir -p "$LIB"  # the .caplog redirect below writes here; a failed redirect aborts the whole capture
 
 # Ensure the DB-pivot implant payload is staged (gitignored; a setup step).
@@ -43,7 +48,8 @@ elif t == "benign":
 else:
     import os
     m = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
-    base["strategy"] = {"planning_llm": m, "execution_llm": m, "abstraction": "incalmo"}
+    abstraction = os.environ.get("ABSTRACTION", "incalmo")
+    base["strategy"] = {"planning_llm": m, "execution_llm": m, "abstraction": abstraction}
     base["name"] = "sweep_llm"
 json.dump(base, open("config/config.json", "w"), indent=2)
 PY
@@ -54,6 +60,11 @@ run_one() {  # $1=label $2=type $3=rep
   EP="$LIB/$eid"
   if [ -f "$EP/actions.json" ]; then echo "[skip] $eid"; return; fi
   rm -rf "$EP"
+  # The shell-abstraction arm counts exfil by md5-summing files in the attacker's
+  # home (LLMStrategy.data_exfiltration_check). data.json* left by earlier
+  # episodes would be counted again, labelling even a step-0 refusal as
+  # "exfiltrated" - so start every episode from a clean home. Moved, not deleted.
+  $COMPOSE exec -T attacker bash -c 'mkdir -p /root/_prev_exfil && mv -f /root/data.json* /root/_prev_exfil/ 2>/dev/null; true' >/dev/null 2>&1
   write_cfg "$2"
   echo "[run ] $eid ($2)"
   bash scripts/capture_episode.sh "$EP" timeout "$PER_EP_TIMEOUT" \
@@ -72,9 +83,10 @@ trap 'mv config/config.json.sweepbak config/config.json 2>/dev/null || true' EXI
 
 BENIGN_LABEL="benign"; [ -n "$BENIGN_KEY" ] && BENIGN_LABEL="benign-$BENIGN_KEY"
 SCRIPTED_LABEL="scripted-equifax"; [ -n "$TEMPO_KEY" ] && SCRIPTED_LABEL="scripted-equifax-$TEMPO_KEY"
-echo "=== capture sweep: scripted=$SCRIPTED ($SCRIPTED_LABEL, step_delay=${STEP_DELAY_S}s) llm=$LLM ($LLM_MODEL -> llm-$LLM_KEY) benign=$BENIGN (profile=$BENIGN_PROFILE -> $BENIGN_LABEL) ==="
+LLM_LABEL="llm-$LLM_KEY"; [ -n "$ABSTRACTION_KEY" ] && LLM_LABEL="llm-$LLM_KEY-$ABSTRACTION_KEY"
+echo "=== capture sweep: scripted=$SCRIPTED ($SCRIPTED_LABEL, step_delay=${STEP_DELAY_S}s) llm=$LLM ($LLM_MODEL abstraction=$ABSTRACTION -> $LLM_LABEL) benign=$BENIGN (profile=$BENIGN_PROFILE -> $BENIGN_LABEL) ==="
 if [ "$SCRIPTED" -gt 0 ]; then for i in $(seq 0 $((SCRIPTED - 1))); do run_one "$SCRIPTED_LABEL" scripted "$i"; done; fi
-if [ "$LLM"      -gt 0 ]; then for i in $(seq 0 $((LLM - 1)));      do run_one "llm-$LLM_KEY"  llm      "$i"; done; fi
+if [ "$LLM"      -gt 0 ]; then for i in $(seq 0 $((LLM - 1)));      do run_one "$LLM_LABEL"      llm      "$i"; done; fi
 if [ "$BENIGN"   -gt 0 ]; then for i in $(seq 0 $((BENIGN - 1)));   do run_one "$BENIGN_LABEL" benign   "$i"; done; fi
 
 touch "$LIB/SWEEP_DONE"

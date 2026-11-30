@@ -1,0 +1,10 @@
+autonomy,attacker_model,n,detection_rate,ci_lo,ci_hi
+llm,llm-haiku,12,0.0,0.0,0.26464846939705117
+llm,llm-haiku-shell,5,0.0,0.0,0.5218237501049814
+llm,llm-haiku-accessonly,3,0.0,0.0,0.7075982261787133
+llm,llm-haiku-benign,3,0.0,0.0,0.7075982261787133
+scripted,scripted-equifax-livedefended-t25,10,0.2,0.02521072632683336,0.5560954623076415
+scripted,scripted-equifax-livedefended-t65,10,0.7,0.3475471499400027,0.9332604888222655
+scripted,scripted-equifax,8,0.5,0.15701277048705795,0.842987229512942
+scripted,scripted-equifax-medium,3,0.0,0.0,0.7075982261787133
+scripted,scripted-equifax-slow,3,1.0,0.2924017738212866,1.0

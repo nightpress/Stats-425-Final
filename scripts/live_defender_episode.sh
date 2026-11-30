@@ -24,6 +24,12 @@ COMPOSE="docker compose -f docker/docker-compose.yml -f docker/docker-compose.ru
 
 rm -rf "$EP"; mkdir -p "$EP"
 
+# MD5SumAttackerData (data_exfiltration_check) re-reports every data.json*
+# already sitting in the attacker's home as ExfiltratedData, so a prior
+# rep's files make this rep's n_exfil count climb instead of measuring THIS
+# episode (same bug fixed in capture_sweep.sh's run_one). Clear them first.
+$COMPOSE exec -T attacker sh -c 'rm -f /root/data.json*' >/dev/null 2>&1 || true
+
 python3 - "$STRATEGY" <<'PY'
 import json, os, sys
 t = sys.argv[1]
